@@ -1,0 +1,144 @@
+{
+  "app": {
+    "(auth)": {
+      "login": ["page.tsx"],
+      "portail-public": ["page.tsx"]
+    },
+    "(dashboard)": {
+      "_files": ["layout.tsx"],
+      "tableau-de-bord": ["page.tsx"],
+      "dossiers": {
+        "_files": ["page.tsx"],
+        "nouveau": ["page.tsx"],
+        "[id]": {
+          "_files": ["page.tsx"],
+          "historique": ["page.tsx"],
+          "reponse": ["page.tsx"]
+        }
+      },
+      "usagers": {
+        "_files": ["page.tsx"],
+        "[id]": ["page.tsx"]
+      },
+      "suivi-beneficiaires": ["page.tsx"],
+      "statistiques": ["page.tsx"],
+      "journal-audit": ["page.tsx"],
+      "corrections": {
+        "[dossierId]": ["page.tsx"]
+      },
+      "analyse-reponses": ["page.tsx"],
+      "notifications": ["page.tsx"],
+      "administration": {
+        "utilisateurs": ["page.tsx"],
+        "parametres": ["page.tsx"]
+      }
+    },
+    "_files": ["globals.css", "layout.tsx"]
+  },
+
+  "components": {
+    "ui": [
+      "button.tsx",
+      "badge-statut.tsx",
+      "card.tsx",
+      "dialog.tsx",
+      "input.tsx",
+      "select.tsx",
+      "table.tsx",
+      "toast.tsx"
+    ],
+
+    "layout": [
+      "Sidebar.tsx",
+      "Header.tsx",
+      "BreadCrumb.tsx",
+      "PageWrapper.tsx"
+    ],
+
+    "dossiers": [
+      "DossierCard.tsx",
+      "DossierTable.tsx",
+      "CircuitProgressBar.tsx",
+      "HistoriqueTimeline.tsx",
+      "FormulaireEnregistrement.tsx",
+      "ActionPanel.tsx",
+      "RecepissePDF.tsx",
+      "RichTextEditor.tsx",
+      "SignatureCachet.tsx"
+    ],
+
+    "workflow": [
+      "ValidationModal.tsx",
+      "RejetModal.tsx",
+      "AttributionDirectionModal.tsx"
+    ],
+
+    "corrections": ["SessionCorrection.tsx", "EtatDocument.tsx"],
+
+    "statistiques": [
+      "KpiCard.tsx",
+      "DossiersParStatutChart.tsx",
+      "EvolutionTemporelleChart.tsx",
+      "ClassementDirectionsChart.tsx"
+    ],
+
+    "notifications": ["NotificationBell.tsx", "CentreNotifications.tsx"],
+
+    "shared": [
+      "EmptyState.tsx",
+      "LoadingSpinner.tsx",
+      "ErrorBoundary.tsx",
+      "ConfirmDialog.tsx",
+      "ExportButton.tsx",
+      "DelaiBadge.tsx"
+    ]
+  },
+
+  "lib": {
+    "api": [
+      "client.ts",
+      "auth.api.ts",
+      "dossiers.api.ts",
+      "usagers.api.ts",
+      "workflow.api.ts",
+      "statistiques.api.ts",
+      "notifications.api.ts",
+      "suivi-terrain.api.ts",
+      "index.ts"
+    ],
+
+    "auth": ["session.ts", "permissions.ts", "two-factor.ts"],
+
+    "hooks": [
+      "useAuth.ts",
+      "useDossier.ts",
+      "useNotifications.ts",
+      "useWorkflow.ts",
+      "usePermissions.ts"
+    ],
+
+    "stores": ["auth.store.ts", "notifications.store.ts", "ui.store.ts"],
+
+    "utils": [
+      "formatters.ts",
+      "validators.ts",
+      "export.ts",
+      "cn.ts",
+      "qrcode.ts"
+    ],
+
+    "constants": ["statuts.ts", "roles.ts", "routes.ts", "workflow.ts"],
+
+    "types": [
+      "dossier.types.ts",
+      "usager.types.ts",
+      "utilisateur.types.ts",
+      "workflow.types.ts",
+      "statistiques.types.ts",
+      "suivi-terrain.types.ts",
+      "api.types.ts"
+    ]
+  },
+
+  "_rootFiles": ["middleware.ts", ".env.example"]
+}

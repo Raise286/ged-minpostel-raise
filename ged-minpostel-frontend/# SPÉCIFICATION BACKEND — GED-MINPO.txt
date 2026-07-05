@@ -1,0 +1,876 @@
+# SPÉCIFICATION BACKEND — GED-MINPOSTEL
+### Contrat d'intégration Frontend (Next.js) ↔ Backend (Spring Boot)
+**Version 1.0 — Document de référence pour le développement du backend**
+
+---
+
+## 0. OBJECTIF DE CE DOCUMENT
+
+Ce document décrit **exactement** ce que le backend Spring Boot doit fournir pour que le frontend
+`ged-minpostel-frontend` fonctionne sans aucune modification de code côté client, en passant simplement
+`NEXT_PUBLIC_USE_MOCK_API=false`.
+
+Tout ce qui suit a été **extrait directement du code frontend existant** (clients Axios dans `lib/api/*.ts`,
+types TypeScript dans `lib/types/*.ts`, constantes métier dans `lib/constants/*.ts`, routes Next.js dans
+`app/api/auth/*`) — il ne s'agit pas d'une proposition d'architecture mais d'un **contrat figé** que le
+backend doit honorer.
+
+> **Règle d'or** : le frontend n'est jamais à modifier. Si une divergence apparaît entre ce document et le
+> code du backend en cours de développement, c'est le backend qui doit s'aligner sur le frontend (sauf
+> accord explicite contraire).
+
+---
+
+## 1. ARCHITECTURE GÉNÉRALE DES ÉCHANGES
+
+```
+┌──────────────┐        ① Auth (cookies httpOnly)        ┌──────────────────────┐
+│   Navigateur │ ───────────────────────────────────────▶ │  Next.js App Router  │
+│   (React)    │ ◀─────────────────────────────────────── │  /app/api/auth/*     │
+└──────────────┘                                          │  (proxy sécurisé)    │
+       │                                                  └──────────┬────────────┘
+       │ ② Appels métier (axios, withCredentials:true)               │
+       │    cookie ged_access_token transmis automatiquement         │ fetch + Authorization: Bearer
+       ▼                                                              ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      BACKEND SPRING BOOT — /api/v1/*                        │
+│  Auth · Dossiers · Workflow · Corrections · Usagers · Utilisateurs ·        │
+│  Statistiques · Suivi terrain · Journal d'audit · Notifications · Directions│
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.1 Deux familles d'appels, deux routes différentes
+
+| Famille | Émetteur | Cible | Pourquoi |
+|---|---|---|---|
+| **Authentification** (`login`, `logout`, `me`, `refresh`) | Le navigateur appelle **toujours** `/api/auth/*` (route Next.js, jamais directement le backend) | Le serveur Next.js relaie vers le backend Spring Boot | Le JWT doit être posé en cookie `httpOnly` côté serveur Next — **il ne doit jamais transiter en JS côté client** |
+| **Métier** (dossiers, workflow, usagers, etc.) | Le navigateur appelle directement `NEXT_PUBLIC_API_BASE_URL` (ex. `http://votre-backend:8080/api/v1`) via Axios | Le backend Spring Boot | Le cookie `ged_access_token` est transmis automatiquement par le navigateur car `withCredentials: true` est positionné sur l'instance Axios |
+
+**Conséquence concrète pour le backend** :
+- Le backend Spring Boot doit accepter le JWT **soit** dans un header `Authorization: Bearer <token>` (cas du
+  proxy Next pour `/auth/me` et `/auth/refresh`), **soit** dans un cookie nommé `ged_access_token` envoyé en
+  cross-origin par le navigateur (cas de tous les appels métier). Le plus simple et le plus robuste : faire
+  lire le filtre JWT Spring Security **à la fois** le header `Authorization` et le cookie `ged_access_token`.
+- CORS : le backend doit répondre avec `Access-Control-Allow-Credentials: true` et
+  `Access-Control-Allow-Origin: <origine exacte du frontend>` (pas de wildcard `*`, incompatible avec les
+  credentials).
+
+### 1.2 Base URL et préfixe
+
+Toutes les routes métier sont préfixées par **`/api/v1`**. Exemple : `GET /api/v1/dossiers`.
+
+---
+
+## 2. ENVELOPPE STANDARD DES RÉPONSES
+
+**Toutes** les réponses du backend (succès comme erreur) doivent respecter ces deux formes exactes :
+
+### 2.1 Réponse de succès
+
+```json
+{
+  "success": true,
+  "data": { /* ... payload ... */ },
+  "message": "Texte optionnel ou null",
+  "timestamp": "2026-06-29T18:45:56.000Z"
+}
+```
+
+### 2.2 Réponse d'erreur
+
+```json
+{
+  "success": false,
+  "message": "Description lisible de l'erreur",
+  "erreurs": { "telephone": "Format invalide" },
+  "code": 422,
+  "timestamp": "2026-06-29T18:45:56.000Z"
+}
+```
+
+- `erreurs` est **`null`** s'il n'y a pas d'erreurs de validation détaillées par champ.
+- `code` doit être identique au status HTTP de la réponse.
+
+Le frontend (`lib/api/client.ts`) déclenche des toasts différents selon le code HTTP. Codes attendus et
+comportement associé :
+
+| Code | Signification | Message standard attendu côté client |
+|---|---|---|
+| 401 | Non authentifié / session expirée | "Votre session a expiré. Veuillez vous reconnecter." → déclenche le mécanisme de `refresh` (voir §3.4) |
+| 403 | Authentifié mais non autorisé (RBAC) | "Vous n'êtes pas autorisé à effectuer cette action." |
+| 404 | Ressource introuvable | "L'élément demandé est introuvable." |
+| 422 | Validation échouée | "Données invalides. Vérifiez les champs du formulaire." + `erreurs` rempli |
+| 500 | Erreur serveur | "Une erreur serveur est survenue..." |
+
+### 2.3 Pagination — `IPageResponse<T>`
+
+Tous les endpoints de liste paginée doivent retourner **exactement** cette structure dans `data` :
+
+```json
+{
+  "contenu": [ /* items de type T */ ],
+  "page": 0,
+  "pageSize": 10,
+  "totalElements": 47,
+  "totalPages": 5,
+  "dernierePage": false
+}
+```
+
+Paramètres de requête en entrée (query string), communs à tous les endpoints paginés :
+
+| Paramètre | Type | Défaut | Note |
+|---|---|---|---|
+| `page` | number | `0` | **0-indexed** (pas 1) |
+| `pageSize` | number | `10` | |
+| `tri` | string | — | nom du champ de tri |
+| `ordre` | `"ASC"` \| `"DESC"` | `"ASC"` | |
+
+---
+
+## 3. AUTHENTIFICATION & SÉCURITÉ
+
+### 3.1 `POST /api/v1/auth/login`
+
+**Appelé par** : `app/api/auth/login/route.ts` (jamais directement par le navigateur).
+
+Requête :
+```json
+{ "login": "samuel.mvondo", "motDePasse": "********" }
+```
+
+Réponse `data` attendue :
+```json
+{
+  "accessToken": "<JWT>",
+  "refreshToken": "<JWT ou opaque token>",
+  "utilisateur": { /* IUtilisateur, voir §4.1 */ },
+  "deuxFacteursRequis": false
+}
+```
+
+Règles métier :
+- 401 si login/mot de passe incorrects → message : *"Identifiants incorrects. Vérifiez votre login et mot de passe."*
+- `deuxFacteursRequis` doit être **`true`** si `utilisateur.role` ∈ {`MINISTRE`, `SECRETAIRE_GENERAL`,
+  `DIRECTEUR`} (CDC §4.1 — 2FA obligatoire pour ces rôles). Dans ce cas, le frontend affichera l'écran de
+  saisie du code 2FA avant de considérer la session comme pleinement ouverte (flux 2FA détaillé en §3.5).
+- Le proxy Next.js pose ensuite lui-même les cookies `httpOnly` à partir de `accessToken`/`refreshToken` —
+  le backend n'a **rien à faire** côté cookies ici, il retourne juste les tokens dans le JSON.
+
+> Le proxy Next.js ne renvoie jamais `accessToken`/`refreshToken` au navigateur : il les transforme en
+> cookies `httpOnly`. Le backend doit donc accepter de retourner des tokens "en clair" dans la réponse JSON
+> **uniquement** sur cet endpoint, appelé serveur-à-serveur.
+
+### 3.2 `POST /api/v1/auth/logout`
+
+Reçoit `Authorization: Bearer <accessToken>`. Invalide la session/le refresh token côté serveur (blacklist ou
+suppression en base). Réponse : `data: null`, `message: "Déconnexion effectuée"`. Doit répondre 200 même si
+le token est déjà invalide (le proxy supprime les cookies dans tous les cas, en best-effort).
+
+### 3.3 `GET /api/v1/auth/me`
+
+Reçoit `Authorization: Bearer <accessToken>`. Retourne le profil complet de l'utilisateur courant
+(`IUtilisateur`, voir §4.1) dans `data`. 401 si le token est absent/invalide/expiré. Utilisé au chargement de
+l'app pour restaurer la session.
+
+### 3.4 `POST /api/v1/auth/refresh`
+
+Reçoit `Authorization: Bearer <refreshToken>`. Retourne `data: { "accessToken": "<nouveau JWT>" }`. 401 si le
+refresh token est invalide/expiré (le proxy supprime alors les deux cookies et redirige vers `/login`).
+
+**Comportement attendu côté intercepteur Axios** (déjà implémenté côté frontend, à connaître pour calibrer
+les durées de vie des tokens) : sur toute réponse métier 401, le frontend appelle automatiquement
+`POST /api/auth/refresh`, puis rejoue la requête originale une seule fois. Prévoir donc :
+- Durée de vie `accessToken` : **1h** (alignée sur le cookie posé par le proxy, `maxAge: 3600`).
+- Durée de vie `refreshToken` : **7 jours** (`maxAge: 604800`).
+
+### 3.5 Authentification à deux facteurs (2FA)
+
+Rôles concernés (CDC §4.1) : `MINISTRE`, `SECRETAIRE_GENERAL`, `DIRECTEUR`.
+
+Le frontend appelle `post()` (via `lib/auth/two-factor.ts`) avec un payload `I2FAVerifyData` :
+```json
+{ "code": "123456", "sessionToken": "<jeton temporaire émis au login>" }
+```
+Le backend doit :
+1. Au login d'un utilisateur 2FA-obligatoire, émettre un `sessionToken` temporaire (au lieu — ou en plus —
+   d'un accessToken définitif) et déclencher l'envoi du code (SMS/e-mail/TOTP, à définir avec le métier).
+2. Exposer un endpoint de vérification (non encore nommé explicitement côté client générique, à convenir :
+   `POST /api/v1/auth/2fa/verifier`) qui, en cas de code valide, retourne le couple
+   `accessToken`/`refreshToken` définitif + `utilisateur`, dans le même format que `/auth/login`.
+
+> Ce point n'est pas figé à 100% côté frontend (le fichier `two-factor.ts` est partiellement implémenté) —
+> à valider en atelier technique avec l'équipe backend avant développement. Le contrat de **sortie** (tokens +
+> utilisateur) doit cependant être identique à celui de `/auth/login`.
+
+### 3.6 JWT — contenu attendu
+
+Le frontend décode le payload du JWT (`IJwtPayload`) pour des besoins d'affichage uniquement (le contrôle
+d'accès réel se fait toujours côté serveur) :
+```ts
+{ sub: string; role: Role; idEntite: string | null; exp: number; iat: number }
+```
+Le backend doit donc inclure ces 5 claims dans le JWT signé.
+
+### 3.7 RBAC — Rôles et permissions
+
+**Rôles** (`enum Role`, à répliquer strictement, mêmes valeurs littérales) :
+
+```
+ADMIN, COURRIER_CENTRAL, CHEF_COURRIER_CENTRAL, SECRETAIRE_MINISTRE, MINISTRE,
+SECRETAIRE_GENERAL, COURRIER_LIAISON, DIRECTEUR, SOUS_DIRECTEUR, CHEF_SERVICE,
+CADRE_TRAITANT, USAGER
+```
+
+**Matrice des permissions** — le frontend masque/affiche des éléments d'UI selon cette matrice
+(`lib/auth/permissions.ts`), mais **le backend doit la faire respecter côté serveur** (ne jamais faire
+confiance au frontend pour la sécurité) :
+
+| Permission | Rôles autorisés |
+|---|---|
+| `enregistrer_dossier` | ADMIN, COURRIER_CENTRAL |
+| `consulter_dossier_complet` | ADMIN, COURRIER_CENTRAL, SECRETAIRE_MINISTRE, MINISTRE, SECRETAIRE_GENERAL, COURRIER_LIAISON, DIRECTEUR, SOUS_DIRECTEUR, CHEF_SERVICE, CADRE_TRAITANT |
+| `attribuer_direction` | MINISTRE |
+| `valider_viser_dossier` | ADMIN, SECRETAIRE_MINISTRE, MINISTRE, SECRETAIRE_GENERAL, DIRECTEUR, SOUS_DIRECTEUR, CHEF_SERVICE |
+| `rejeter_dossier` | ADMIN, SECRETAIRE_MINISTRE, MINISTRE, SECRETAIRE_GENERAL, DIRECTEUR, SOUS_DIRECTEUR, CHEF_SERVICE |
+| `produire_reponse` | CADRE_TRAITANT |
+| `voir_stats_complets` | ADMIN, MINISTRE, SECRETAIRE_GENERAL |
+| `voir_stats_partiels` | COURRIER_CENTRAL, DIRECTEUR |
+| `gerer_utilisateurs` | ADMIN |
+| `exporter_rapports` | ADMIN, COURRIER_CENTRAL, MINISTRE, SECRETAIRE_GENERAL, DIRECTEUR |
+| `suivre_beneficiaires` | ADMIN, MINISTRE, SECRETAIRE_GENERAL, DIRECTEUR |
+| `journal_audit_complet` | ADMIN, MINISTRE, SECRETAIRE_GENERAL |
+| `gestion_corrections` | ADMIN, SECRETAIRE_MINISTRE, MINISTRE, SECRETAIRE_GENERAL, DIRECTEUR, SOUS_DIRECTEUR, CHEF_SERVICE, CADRE_TRAITANT |
+| `analyse_reponses` | MINISTRE, SECRETAIRE_GENERAL, DIRECTEUR |
+| `portail_suivi_public` | USAGER (accès public, sans authentification — voir §9) |
+| `forcer_reaffectation` | ADMIN |
+
+**Recommandation d'implémentation backend** : répliquer cette matrice comme source de vérité unique (ex.
+annotations `@PreAuthorize` Spring Security alignées sur ces permissions), afin d'éviter toute divergence
+avec le frontend.
+
+---
+
+## 4. MODÈLES DE DONNÉES (DTO)
+
+### 4.1 `IUtilisateur`
+
+```ts
+{
+  id: string;
+  nom: string;
+  prenom: string;
+  login: string;
+  email: string;
+  role: Role;                              // voir §3.7
+  idEntiteRattachement: string | null;      // id Direction/Service/Cabinet
+  libelleEntiteRattachement: string | null; // libellé affichable
+  idSuperieurHierarchique: string | null;   // pour la quotation nominative
+  statutCompte: "ACTIF" | "INACTIF" | "SUSPENDU";
+  derniereConnexion: string | null;         // ISO 8601
+  avatarUrl: string | null;
+}
+```
+
+### 4.2 `IUsager`
+
+```ts
+{
+  id: string;
+  typeUsager: "ENTREPRISE" | "STARTUP" | "PARTICULIER" | "AUTRE";
+  raisonSociale: string | null;       // si ENTREPRISE/STARTUP
+  nomPrenom: string | null;           // si PARTICULIER
+  denominationAffichable: string;     // calculé serveur : raisonSociale OU nomPrenom
+  numImmatriculation: string | null;
+  secteurActivite: string | null;
+  representantLegal: string | null;
+  email: string | null;
+  telephone: string;                  // obligatoire
+  adresse: string | null;
+  dateCreation: string;               // ISO 8601
+  nombreDossiers: number;             // calculé serveur
+}
+```
+
+### 4.3 `StatutDossier` (enum) — voir détail complet en §5 (machine à états du circuit)
+
+### 4.4 `IDossierResume` (vue liste/tableau)
+
+```ts
+{
+  id: string;
+  reference: string;            // alias historique de numeroReference (garder les deux champs identiques)
+  numeroReference: string;      // format ex: "CC-2026-00001"
+  dateEnregistrement: string;
+  objet: string;
+  typeDemande: "ACCOMPAGNEMENT_INSTITUTIONNEL" | "ACCOMPAGNEMENT_BUDGETAIRE" | "AUTRE";
+  statutActuel: StatutDossier;
+  usager: { id: string; denominationAffichable: string; typeUsager: TypeUsager };
+  directionAssignee: { id: string; sigle: string; intituleComplet: string } | null;
+  delaiDepasse: boolean;                 // calculé serveur selon delaiMaxJoursOuvrables (§5)
+  dateCloture: string | null;
+  typeReponse: "FAVORABLE" | "DEFAVORABLE" | null;
+  passageTraitementInterne: number;      // ≥ 1, incrémenté à chaque REJETE_MINISTRE
+  passageValidation: number;             // ≥ 1, incrémenté à chaque nouveau cycle de validation
+  quotations?: IQuotation[];             // historique des délégations nominatives
+}
+```
+
+### 4.5 `IDossier` (détail complet) = `IDossierResume` +
+
+```ts
+{
+  usagerComplet: IUsager;
+  documents: IDocument[];
+  etapesCircuit: IEtapeCircuit[];
+  annotations: IAnnotation[];
+}
+```
+
+### 4.6 `IDocument`
+
+```ts
+{
+  id: string; idDossier: string;
+  typeDocument: "ORIGINAL" | "REPONSE" | "ANNEXE";
+  nomFichier: string; cheminFichier: string; taille: number; // octets
+  dateUpload: string; idActeurUpload: string; nomActeurUpload: string;
+}
+```
+
+### 4.7 `IEtapeCircuit` (une entrée du journal de circulation)
+
+```ts
+{
+  id: string; idDossier: string; ordreEtape: number;
+  roleActeur: string; idActeur: string; nomActeur: string;
+  actionEffectuee: ActionCircuit;   // voir énumération §4.9
+  dateAction: string;
+  annotations: string | null; motifRejet: string | null;
+  statutEtape: "EFFECTUEE" | "EN_ATTENTE" | "IGNOREE";
+}
+```
+
+### 4.8 `IAnnotation` (note libre sur un dossier, visible en contexte)
+
+```ts
+{
+  id: string; idDossier: string; idActeur: string; nomActeur: string; roleActeur: string;
+  contenu: string; dateCreation: string;
+  visibilite: "ALL" | "HIERARCHY";   // ALL = tous acteurs du circuit, HIERARCHY = supérieurs uniquement
+}
+```
+
+### 4.9 `ActionCircuit` (enum)
+
+```
+ENREGISTREMENT, EXPEDITION, RECEPTION, VISA, ATTRIBUTION_DIRECTION, DELEGATION,
+ASSIGNATION, INSTRUCTION, PRODUCTION_REPONSE, VALIDATION, REJET, CORRECTION,
+EXPEDITION_USAGER, CLOTURE, ARCHIVAGE
+```
+
+### 4.10 `IQuotation` (délégation nominative entre niveaux hiérarchiques)
+
+```ts
+{
+  idQuoteur: string; nomQuoteur: string; roleQuoteur: string;
+  idDestinataire: string; nomDestinataire: string; roleDestinataire: string;
+  dateQuotation: string; annotation: string | null;
+  statutOrigine: StatutDossier;  // statut du dossier au moment de la quotation
+}
+```
+
+### 4.11 `IDirection`
+
+```ts
+{
+  id: string; sigle: string; intituleComplet: string;
+  idDirecteurActuel: string | null; nomDirecteurActuel: string | null;
+  actif: boolean;
+}
+```
+
+### 4.12 `INotification`
+
+```ts
+{
+  id: string; idDestinataire: string;
+  type: "NOUVEAU_DOSSIER" | "VALIDATION_REQUISE" | "DOSSIER_REJETE" | "DELAI_DEPASSE" | "DOSSIER_CLOTURE";
+  titre: string; contenu: string;
+  idDossierConcerne: string | null; numeroReference: string | null;
+  lue: boolean; dateCreation: string;
+}
+```
+
+### 4.13 Module Traitement / Corrections
+
+```ts
+// Document rédactionnel versionné (note interne ou proposition de réponse)
+IVersionDocument {
+  id: string; idDossier: string;
+  typeDocument: "NOTE_INTERNE" | "PROPOSITION_REPONSE";
+  contenuHtml: string;     // HTML sanitisé côté serveur — NE JAMAIS stocker du HTML non sanitisé
+  resume: string;          // extrait texte brut, généré automatiquement
+  idRedacteur: string; nomRedacteur: string; roleRedacteur: string;
+  statutDossierSnapshot: StatutDossier;
+  horodatage: string;
+  estSoumise: boolean;     // false = brouillon, true = version officielle soumise
+  numeroVersion: number;   // 1, 2, 3...
+}
+
+IDocumentsActifs {
+  noteInterne: IVersionDocument | null;
+  propositionReponse: IVersionDocument | null;
+}
+
+IAnnotationCorrection {
+  id: string; idDossier: string; idAuteur: string; nomAuteur: string; roleAuteur: string;
+  pointsACorrection: string[]; commentaireGeneral: string | null;
+  statutDossierSnapshot: StatutDossier; horodatage: string; estTraite: boolean;
+}
+
+IDossierEnCorrection {  // vue liste de la page "Corrections"
+  idDossier: string; numeroReference: string; objet: string;
+  directionAssignee: string | null; statutActuel: StatutDossier;
+  idSoumetteur: string; nomSoumetteur: string; roleSoumetteur: string;
+  idValideur: string; nomValideur: string; roleValideur: string;
+  datesoumission: string;
+  annotationsEnAttente: number;          // nb annotations non traitées
+  derniereVersion: IVersionDocument | null;
+}
+```
+
+**⚠️ Important pour la sécurité côté backend** : `contenuHtml` provient d'un éditeur riche (`RichTextEditor`,
+`EditeurDocument`). Le backend **doit** sanitiser ce HTML côté serveur avant stockage (whitelist de balises,
+suppression de tout script/handler), même si le frontend fait déjà une sanitisation côté client — ne jamais
+faire confiance à l'input client pour du HTML stocké puis réaffiché.
+
+### 4.14 `ISuiviTerrain` (module bénéficiaires)
+
+```ts
+{
+  id: string; idUsager: string; denominationUsager: string;
+  idDossierOrigine: string; numeroReferenceDossier: string;
+  typeAccompagnement: "INSTITUTIONNEL" | "BUDGETAIRE";
+  dateProgrammee: string | null; dateEffective: string | null;
+  idAgentMinpostel: string | null; nomAgentMinpostel: string | null;
+  observations: string | null; rapportUrl: string | null;
+  statutSuivi: "A_PLANIFIER" | "PLANIFIE" | "EFFECTUE" | "ANNULE";
+  dateCreation: string;
+}
+```
+
+### 4.15 Statistiques
+
+```ts
+IKpiTableauDeBord {
+  totalDossiers: number; dossiersCeMois: number; dossiersEnCours: number;
+  dossiersClotures: number; dossiersEnRetard: number;
+  tauxReponseFavorable: number;          // pourcentage, ex 78.3
+  delaiMoyenTraitementJours: number;     // ex 14.2
+}
+IEvolutionTemporelle { periode: string; enregistres: number; clotures: number; favorables: number; }
+IRepartitionTypeUsager { type: string; count: number; pourcentage: number; }
+IClassementDirection {
+  idDirection: string; sigle: string; intituleComplet: string;
+  nombreDossiers: number; delaiMoyen: number; tauxFavorable: number;
+}
+IRepartitionStatut { statut: string; libelle: string; count: number; couleur: string; }
+```
+
+### 4.16 Journal d'audit
+
+```ts
+IEntreeJournalAudit {
+  id: string; dateHeure: string;
+  utilisateurId: string; utilisateurNom: string; utilisateurPrenom: string; utilisateurLogin: string;
+  role: Role;
+  typeAction: ActionCircuit | ActionAuditSysteme;  // union des deux énumérations
+  referenceDossier: string | null; dossierId: string | null;
+  details: string;        // description lisible générée serveur
+  adresseIp: string | null;
+}
+```
+
+`ActionAuditSysteme` (actions hors circuit dossier) :
+```
+CONNEXION, DECONNEXION, CREATION_UTILISATEUR, MODIFICATION_UTILISATEUR,
+SUSPENSION_COMPTE, REINITIALISATION_MDP, EXPORT_DONNEES, PARAMETRAGE_SYSTEME
+```
+
+> Implication backend : **chaque** action métier (workflow, corrections, gestion utilisateurs) doit générer
+> une entrée de journal d'audit immuable. C'est une exigence transverse, pas un module optionnel.
+
+---
+
+## 5. LE CIRCUIT DOCUMENTAIRE — MACHINE À ÉTATS (cœur du système)
+
+C'est la partie la plus critique du backend : tout le moteur de workflow doit reproduire fidèlement cette
+machine à états. Le frontend ne fait **aucun calcul de transition** — il affiche l'état que le backend lui
+donne et propose les actions correspondantes.
+
+### 5.1 Les trois phases
+
+```
+PHASE 1 — Enregistrement / Attribution (non répétable, une seule fois par dossier)
+  Aller : ENREG → TRANS_SM → CABINET → ATTRIB
+  (TRANS_SG existe dans l'énum mais est un alias historique non utilisé dans le circuit actuel ;
+   SG_RECEPTION également présent mais non câblé dans CIRCUIT_DOCUMENTAIRE — à clarifier en atelier
+   technique avant implémentation finale, voir note §5.4)
+  Retour : ATTRIB → RETOUR_SEC_MIN_P1 → RETOUR_SG_P1 → DIR_RECEPTION (entrée en Phase 2)
+
+PHASE 2 — Traitement interne (répétable N fois — compteur passageTraitementInterne)
+  Aller   : DIR_RECEPTION → SSDIR_RECEPTION → SERVICE_RECEPTION → EN_TRAITEMENT
+  Retour  : REPONSE_PRODUITE → VALID_CHEF_SVC → VALID_SSDIR → VALID_DIR
+
+PHASE 3 — Validation (répétable N fois — compteur passageValidation)
+  Aller   : VAL_CC → VAL_SG_ALLER → VALID_SG → (Ministre statue)
+  Retour  : VALID_MINISTRE → RETOUR_SEC_MIN_VAL → RETOUR_SG_VAL → EXPEDIE → CLOTURE_FAV/CLOTURE_DEF
+```
+
+### 5.2 Table des transitions (`CIRCUIT_DOCUMENTAIRE`)
+
+| Ordre | Étape | Rôle acteur | Statut entrée | Statut sortie | Délai max (j. ouvrables) | Sens |
+|---|---|---|---|---|---|---|
+| 1 | Courrier Central | COURRIER_CENTRAL | `ENREG` | `TRANS_SM` | 1 | Descente |
+| 2 | Secrétariat du Ministre | SECRETAIRE_MINISTRE | `TRANS_SM` | `CABINET` | 1 | Descente |
+| 3 | Cabinet du Ministre | MINISTRE | `CABINET` | `ATTRIB` | 3 | Descente |
+| 4 | Secrétariat Général | SECRETAIRE_GENERAL | `ATTRIB` | `DIR_RECEPTION` | 2 | Descente |
+| 5 | Direction | DIRECTEUR | `DIR_RECEPTION` | `SSDIR_RECEPTION` | 2 | Descente |
+| 6 | Sous-Direction | SOUS_DIRECTEUR | `SSDIR_RECEPTION` | `SERVICE_RECEPTION` | 2 | Descente |
+| 7 | Service / Cadre traitant | CADRE_TRAITANT | `SERVICE_RECEPTION` | `REPONSE_PRODUITE` | 5 | Descente |
+| 8 | Validation hiérarchique | MINISTRE | `REPONSE_PRODUITE` | `VALID_MINISTRE` | 5 | Remontée |
+| 9 | Expédition & Clôture | COURRIER_CENTRAL | `VALID_MINISTRE` | `CLOTURE_FAV` | 1 | Remontée |
+
+> Ces 9 étapes sont la **trame simplifiée** utilisée pour la barre de progression (`CircuitProgressBar`). Le
+> détail fin des sous-statuts intermédiaires (ex. `RETOUR_SEC_MIN_P1`, `VALID_CHEF_SVC`, etc.) est listé en
+> §5.1 et doit être implémenté dans le moteur de transition réel — la table ci-dessus est une vue agrégée
+> pour l'IHM, pas l'unique granularité métier.
+
+### 5.3 Quotation nominative (délégation à un subordonné direct)
+
+À trois étapes précises du circuit, l'acteur ne fait pas que "valider" : il doit **désigner nominativement**
+le subordonné qui va recevoir le dossier (`ETAPES_QUOTATION`) :
+
+| Statut entrée | Rôle qui quote | Rôle destinataire | Statut sortie |
+|---|---|---|---|
+| `DIR_RECEPTION` | DIRECTEUR | SOUS_DIRECTEUR | `SSDIR_RECEPTION` |
+| `SSDIR_RECEPTION` | SOUS_DIRECTEUR | CHEF_SERVICE | `SERVICE_RECEPTION` |
+| `SERVICE_RECEPTION` | CHEF_SERVICE | CADRE_TRAITANT | `EN_TRAITEMENT` |
+
+Pour ces trois statuts, le backend doit exposer la liste des **subordonnés directs** de l'acteur connecté
+(champ `idSuperieurHierarchique` de `IUtilisateur`) — voir endpoint §7.7.
+
+### 5.4 Rejets
+
+- `REJETE_MINISTRE` : le Ministre refuse la réponse en Phase 3 → le dossier **repart en Phase 2** depuis
+  `DIR_RECEPTION`, et **`passageTraitementInterne` est incrémenté de 1**.
+- `REJETE_PARTIEL` : un supérieur hiérarchique en cours de remontée (Phase 2 retour) demande des compléments
+  → le dossier repart en traitement interne, généralement sans incrémenter le compteur de passage (à
+  confirmer en atelier — comportement actuel frontend : rejet "doux" intra-passage via le module Corrections,
+  voir §6).
+
+### 5.5 Clôture
+
+- `EXPEDIE` : la réponse a été matériellement expédiée à l'usager (Courrier Central).
+- `CLOTURE_FAV` / `CLOTURE_DEF` : clôture définitive avec `typeReponse` renseigné.
+- `ARCHIVE` : archivage final (peut être automatique après un délai, ou déclenché manuellement par ADMIN).
+
+### 5.6 Calcul de `delaiDepasse`
+
+Pour chaque étape du circuit, un délai maximum en jours ouvrables est défini (colonne du §5.2). Le backend
+doit calculer `delaiDepasse: boolean` sur `IDossierResume` en comparant la date d'entrée dans le statut
+courant + le délai max (jours ouvrables, donc hors week-ends — et idéalement hors jours fériés camerounais)
+à la date du jour. C'est ce indicateur qui alimente `DelaiBadge` côté UI et `dossiersEnRetard` dans les KPI.
+
+### 5.7 Libellés dynamiques avec numéro de passage
+
+Le frontend reconstruit lui-même les libellés affichés (`libelleStatutDynamique()`) à partir du couple
+(`statutActuel`, `passageTraitementInterne`, `passageValidation`). **Le backend n'a donc rien à faire de
+spécial ici** au-delà de fournir ces deux compteurs correctement à jour sur chaque `IDossierResume` /
+`IDossier` — c'est une exigence de cohérence de données, pas un format de chaîne à produire.
+
+---
+
+## 6. MODULE TRAITEMENT / CORRECTIONS — RÈGLES MÉTIER DÉTAILLÉES
+
+Ce module gère deux documents rédactionnels par dossier (note interne + proposition de réponse), versionnés,
+plus un système d'annotations de correction entre niveaux hiérarchiques.
+
+### 6.1 Sauvegarde d'un document
+
+`POST /corrections/:idDossier/documents/sauvegarder` avec `ISauvegarderDocumentPayload` :
+```ts
+{ typeDocument: "NOTE_INTERNE" | "PROPOSITION_REPONSE"; contenuHtml: string; resume: string; soumettre: boolean }
+```
+
+- `soumettre: false` → simple sauvegarde de brouillon. **Ne change pas le statut du dossier.** Ne crée pas
+  nécessairement une nouvelle entrée d'historique visible (à voir si on versionne aussi les brouillons —
+  recommandé pour ne rien perdre, mais `estSoumise: false`).
+- `soumettre: true` → crée une nouvelle `IVersionDocument` avec `estSoumise: true`,
+  `numeroVersion` incrémenté, et **fait avancer le statut du dossier** selon la position dans le circuit
+  (ex. un Cadre Traitant qui soumet sa proposition de réponse fait passer le dossier de `EN_TRAITEMENT` à
+  `REPONSE_PRODUITE`).
+
+### 6.2 Demande de correction
+
+`POST /corrections/:idDossier/annotations` avec `IDemanderCorrectionPayload` :
+```ts
+{ pointsACorrection: string[]; commentaireGeneral?: string }
+```
+
+Un supérieur hiérarchique, au lieu de valider, peut soumettre ce payload pour renvoyer le dossier à
+l'inférieur avec une liste structurée de points à corriger. Effet attendu :
+- Crée une `IAnnotationCorrection` (`estTraite: false`).
+- **Fait reculer le statut du dossier d'un cran** dans la phase courante (ex. `VALID_CHEF_SVC` →
+  `EN_TRAITEMENT`, retour au Cadre Traitant).
+- Retourne `{ statutActuel: string }` (le nouveau statut, pour mise à jour optimiste côté client).
+- L'annotation passe à `estTraite: true` automatiquement quand l'inférieur soumet une nouvelle version
+  (`soumettre: true`) du document concerné.
+
+### 6.3 Liste filtrée par rôle
+
+`GET /corrections` ne prend **aucun paramètre côté client** — c'est le backend qui doit déduire, à partir du
+JWT de l'utilisateur connecté, quels dossiers afficher :
+- Pour un rôle "inférieur" (CADRE_TRAITANT, CHEF_SERVICE...) : les dossiers où il est le **soumetteur**
+  courant en attente de validation/retour.
+- Pour un rôle "supérieur" : les dossiers où il est le **valideur** courant.
+
+---
+
+## 7. ENDPOINTS REST — RÉFÉRENCE COMPLÈTE
+
+> Format : `MÉTHODE /api/v1/chemin` — Payload entrée → `data` de sortie. Tous nécessitent un JWT valide sauf
+> mention contraire. Toutes les listes paginées suivent `IPageResponse<T>` (§2.3).
+
+### 7.1 Authentification — voir §3 en détail
+- `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/refresh`
+
+### 7.2 Dossiers
+
+| Endpoint | Entrée | Sortie (`data`) |
+|---|---|---|
+| `GET /dossiers` | Query `IFiltreDossiers` (voir ci-dessous) | `IPageResponse<IDossierResume>` |
+| `GET /dossiers/:id` | — | `IDossier` |
+| `GET /dossiers/recents?limite=5` | — | `IDossierResume[]` |
+| `POST /dossiers` | `multipart/form-data` (voir §8) | `{ dossier: IDossierResume; numeroReference: string; dateEnregistrement: string; agentEnregistrement: string }` |
+| `POST /dossiers/:id/annotations` | `{ contenu: string; visibilite: "ALL" \| "HIERARCHY" }` | `void` |
+
+`IFiltreDossiers` (tous optionnels) : `numeroReference, nomUsager, objet, typeDemande, statut, dateDebut,
+dateFin, idDirection, idActeur, page, pageSize, tri, ordre`.
+
+### 7.3 Workflow
+
+| Endpoint | Entrée | Sortie | Rôle requis |
+|---|---|---|---|---|
+| `POST /dossiers/:id/workflow/valider` | `{ annotation?: string }` | `void` | selon `STATUTS_VALIDABLES_PAR_ROLE` |
+| `POST /dossiers/:id/workflow/rejeter` | `{ motifRejet: string }` (obligatoire) | `void` | idem |
+| `POST /dossiers/:id/workflow/quoter` | `{ idDestinataire, annotation?, idActeur, nomActeur, roleActeur }` | `void` | DIRECTEUR / SOUS_DIRECTEUR / CHEF_SERVICE selon statut (§5.3) |
+| `POST /dossiers/:id/workflow/attribuer` | `{ idDirection: string; annotationMinistre?: string }` | `void` | MINISTRE |
+| `POST /dossiers/:id/workflow/expedier` | — | `void` | COURRIER_CENTRAL |
+| `POST /dossiers/:id/workflow/cloturer` | `{ typeReponse: "FAVORABLE" \| "DEFAVORABLE" }` | `void` | COURRIER_CENTRAL / ADMIN |
+| `GET /utilisateurs/subordonnes/:idSuperieur` | — | `IUtilisateur[]` | — |
+| `GET /directions` | — | `IDirection[]` | — |
+
+> Pour `valider`/`rejeter` : **le backend détermine seul** le statut cible à partir du rôle de l'acteur
+> authentifié et du statut courant du dossier — le frontend n'envoie jamais le statut cible, par design
+> sécuritaire (voir commentaire du code source : *"L'acteur et le statut cible sont déterminés côté serveur
+> selon le rôle"*).
+
+### 7.4 Corrections / Traitement — voir détail §6
+
+| Endpoint | Entrée | Sortie |
+|---|---|---|
+| `GET /corrections` | — (filtré serveur par rôle connecté) | `IDossierEnCorrection[]` |
+| `GET /corrections/:id/documents/actifs` | — | `IDocumentsActifs` |
+| `POST /corrections/:id/documents/sauvegarder` | `ISauvegarderDocumentPayload` | `IVersionDocument` |
+| `GET /corrections/:id/documents/versions` | — | `IVersionDocument[]` (plus récent → plus ancien) |
+| `GET /corrections/:id/annotations` | — | `IAnnotationCorrection[]` |
+| `POST /corrections/:id/annotations` | `IDemanderCorrectionPayload` | `{ statutActuel: string }` |
+
+### 7.5 Usagers
+
+| Endpoint | Entrée | Sortie |
+|---|---|---|
+| `GET /usagers` | Query `{ recherche?, typeUsager?, page?, pageSize? }` | `IPageResponse<IUsager>` |
+| `GET /usagers/:id` | — | `IUsager` |
+| `POST /usagers` | `IUsagerPayload` | `IUsager` |
+| `PUT /usagers/:id` | `Partial<IUsagerPayload>` | `IUsager` |
+
+### 7.6 Utilisateurs (Administration — réservé ADMIN)
+
+| Endpoint | Entrée | Sortie |
+|---|---|---|
+| `GET /utilisateurs` | Query `{ recherche?, role?, statutCompte?, page?, pageSize? }` | `IPageResponse<IUtilisateur>` |
+| `GET /utilisateurs/:id` | — | `IUtilisateur` |
+| `POST /utilisateurs` | `{ nom, prenom, login, email, role, idEntiteRattachement? }` | `IUtilisateur & { motDePasseTemporaire: string }` |
+| `PUT /utilisateurs/:id` | `Partial<Omit<...,"login">>` | `IUtilisateur` |
+| `PATCH /utilisateurs/:id/statut` | `{ statutCompte: "ACTIF"\|"INACTIF"\|"SUSPENDU" }` | `IUtilisateur` |
+| `POST /utilisateurs/:id/reinitialiser-mot-de-passe` | — | `{ motDePasseTemporaire: string }` |
+
+Règles : `login` est **immuable** après création. Le mot de passe temporaire est **généré côté serveur**
+(jamais saisi par l'admin) et retourné une seule fois dans la réponse, pour communication manuelle à l'agent.
+
+### 7.7 Directions — voir §7.3
+
+### 7.8 Notifications
+
+| Endpoint | Entrée | Sortie |
+|---|---|---|
+| `GET /notifications` | — | `{ contenu: INotification[]; nonLues: number }` |
+| `PATCH /notifications/:id/lue` | — | `void` |
+| `PATCH /notifications/tout-lire` | — | `void` |
+
+Notifications attendues côté backend (déclenchement automatique) : nouveau dossier attribué/quoté, dossier
+nécessitant validation, dossier rejeté, délai dépassé, dossier clôturé — cf. enum `INotification.type` §4.12.
+Un canal temps réel (WebSocket/SSE) est recommandé mais non strictement requis par le frontend actuel, qui
+fonctionne par polling (`useNotifications`).
+
+### 7.9 Statistiques
+
+| Endpoint | Sortie |
+|---|---|
+| `GET /statistiques/kpi` | `IKpiTableauDeBord` |
+| `GET /statistiques/evolution` (Query `IFiltreStatistiques`) | `IEvolutionTemporelle[]` |
+| `GET /statistiques/repartition-usagers` | `IRepartitionTypeUsager[]` |
+| `GET /statistiques/classement-directions` (Query `IFiltreStatistiques`) | `IClassementDirection[]` |
+| `GET /statistiques/repartition-statuts` | `IRepartitionStatut[]` |
+
+`IFiltreStatistiques` : `dateDebut?, dateFin?, idDirection?, typeUsager?, typeDemande?, granularite?: "JOUR"|"SEMAINE"|"MOIS"|"ANNEE"`.
+
+Accès restreint (voir §3.7) : `voir_stats_complets` (toutes directions) vs `voir_stats_partiels` (direction
+propre uniquement, à filtrer côté serveur selon `idEntiteRattachement` de l'acteur).
+
+### 7.10 Analyse des réponses
+
+| Endpoint | Entrée | Sortie |
+|---|---|---|
+| `GET /analyse-reponses` | Query `{ typeAccompagnement?, secteurActivite?, periode?: "MOIS"\|"TRIMESTRE"\|"SEMESTRE"\|"ANNEE"\|"TOUT", page?, pageSize? }` | `IPageResponse<IDossierResume>` (filtré : dossiers `CLOTURE_FAV` uniquement) |
+
+### 7.11 Suivi terrain
+
+| Endpoint | Entrée | Sortie |
+|---|---|---|
+| `GET /suivi-terrain` | Query `IFiltreSuiviTerrain` | `IPageResponse<ISuiviTerrain>` |
+| `GET /suivi-terrain/eligibles` | — | `ISuiviTerrain[]` (bénéficiaires clôturés favorablement, non encore suivis) |
+| `POST /suivi-terrain` | `ISuiviTerrainPayload` | `ISuiviTerrain` |
+| `PUT /suivi-terrain/:id` | `Partial<ISuiviTerrainPayload>` | `ISuiviTerrain` |
+
+### 7.12 Journal d'audit (réservé ADMIN, MINISTRE, SECRETAIRE_GENERAL)
+
+| Endpoint | Entrée | Sortie |
+|---|---|---|
+| `GET /journal-audit` | Query `IFiltreJournalAudit` (`recherche?, typeAction?, dateDebut?, dateFin?, page?, pageSize?`) | `IPageResponse<IEntreeJournalAudit>` |
+
+### 7.13 Portail public de suivi (sans authentification)
+
+Visible dans `app/(auth)/portail-public/page.tsx` — un usager externe doit pouvoir suivre l'état de son
+dossier sans compte. Endpoint à exposer **hors JWT** (accès anonyme, idéalement avec captcha/rate-limiting
+côté infra) :
+
+```
+GET /api/v1/portail-public/dossiers/:numeroReference?telephone=<telephone_declare>
+→ data: { numeroReference, statutActuel (libellé simplifié, pas l'enum technique), dateEnregistrement,
+          dateEstimeeReponse | null, historiqueSimplifie: [...] }
+```
+
+> Le champ `telephone` sert de second facteur faible pour éviter qu'un tiers retrouve un dossier au hasard
+> avec seulement la référence. Cet endpoint doit retourner des informations **résumées et non sensibles**
+> (pas d'identité d'agents internes, pas d'annotations internes).
+
+---
+
+## 8. UPLOAD DE FICHIERS — `POST /dossiers` (enregistrement)
+
+Le frontend envoie un `multipart/form-data` (et non du JSON) car le formulaire contient des fichiers
+(`lib/api/dossiers.api.ts` → fonction `upload()`). Champs du formulaire :
+
+| Champ form-data | Type | Obligatoire |
+|---|---|---|
+| `typeUsager` | string (`ENTREPRISE`\|`STARTUP`\|`PARTICULIER`\|`AUTRE`) | oui |
+| `raisonSociale` | string | si ENTREPRISE/STARTUP |
+| `nomPrenom` | string | si PARTICULIER |
+| `numImmatriculation` | string | non |
+| `secteurActivite` | string | non |
+| `representantLegal` | string | non |
+| `telephone` | string | **oui** |
+| `email` | string | non |
+| `adresse` | string | non |
+| `objetDemande` | string | oui |
+| `typeDemande` | string | oui |
+| `observationsEnregistrement` | string | non |
+| `documentPrincipal` | fichier (1) | **oui** |
+| `piecesJointes` | fichier (0..N, champ répété) | non |
+
+Réponse attendue : `IReponseEnregistrement` (voir §7.2) incluant le `numeroReference` généré côté serveur
+(format observé dans les mocks : `CC-AAAA-NNNNN`, ex. `CC-2026-00001`, à confirmer/figer avec le métier).
+
+**Contraintes de sécurité fichiers recommandées côté backend** (non explicitement spécifiées côté frontend,
+mais nécessaires) : limite de taille par fichier, whitelist d'extensions (PDF, images, formats bureau
+courants), scan antivirus si l'infra le permet, stockage hors `webroot` avec accès via endpoint contrôlé
+(jamais de chemin disque exposé directement au navigateur).
+
+---
+
+## 9. ENVIRONNEMENT ET CONFIGURATION
+
+Variables d'environnement actuellement utilisées par le frontend (`.env.local`) :
+
+```
+NEXT_PUBLIC_USE_MOCK_API=false                          # à positionner sur false en intégration
+NEXT_PUBLIC_API_BASE_URL=http://<host-backend>:8080/api/v1
+NEXTAUTH_SECRET=<valeur secrète>
+NEXTAUTH_URL=http://<host-frontend>:3000
+NODE_ENV=production|development
+```
+
+Le backend doit donc :
+- Être joignable à l'URL exacte de `NEXT_PUBLIC_API_BASE_URL`, avec le préfixe `/api/v1` inclus dans cette
+  variable (le code ne rajoute pas le préfixe lui-même au-delà de cette base).
+- Autoriser CORS depuis l'origine exacte de `NEXTAUTH_URL` (le frontend), avec credentials activés (§1.1).
+
+---
+
+## 10. POINTS D'ATTENTION / DIVERGENCES À LEVER EN ATELIER TECHNIQUE
+
+Liste honnête des zones où le code frontend est ambigu ou incomplet, à clarifier avant le développement
+backend pour éviter des allers-retours :
+
+1. **`StatutDossier.TRANS_SG` et `SG_RECEPTION`** existent dans l'énumération mais n'apparaissent pas dans
+   `CIRCUIT_DOCUMENTAIRE` ni dans `STATUT_META` complet listé — probablement des reliquats d'une version
+   antérieure du circuit. À confirmer s'ils doivent être supprimés ou s'ils correspondent à une réalité
+   métier non encore câblée côté frontend.
+2. **Comportement exact de `REJETE_PARTIEL`** vis-à-vis de `passageTraitementInterne` : incrémente-t-il le
+   compteur comme `REJETE_MINISTRE`, ou reste-t-il dans le même passage ? Le module Corrections (§6.2)
+   suggère un retour "léger" sans incrémentation, à confirmer.
+3. **Flux 2FA précis** (§3.5) : l'endpoint de vérification du code n'est pas nommé explicitement dans le
+   code frontend fourni — son existence et son contrat de sortie sont déduits par cohérence avec
+   `/auth/login`, à valider avec l'équipe.
+4. **Génération du `numeroReference`** : format exact, séquence (par année ? globale ?), à figer
+   formellement (le mock utilise `CC-{année}-{compteur paddé sur 5}`).
+5. **Granularité des durées de vie de tokens** (1h / 7j) : valeurs actuellement câblées côté proxy Next.js —
+   à confirmer si elles correspondent à la politique de sécurité voulue pour la production, ou si elles
+   doivent être pilotées dynamiquement depuis la réponse du backend.
+6. **`STATUTS_VALIDABLES_PAR_ROLE` / `STATUTS_REJETABLES_PAR_ROLE`** : ces constantes sont mentionnées dans
+   le code (importées depuis un composant React, ce qui est d'ailleurs signalé comme un import circulaire à
+   corriger côté frontend) mais leur contenu détaillé n'a pas été extrait dans ce document — il faudra les
+   relire directement dans `components/workflow/ActionsWorkflowPanel.tsx` pour obtenir, statut par statut,
+   la liste exhaustive des rôles autorisés à valider/rejeter à chaque étape, en plus de la table simplifiée
+   du §5.2.
+
+---
+
+## 11. CHECKLIST DE CONFORMITÉ BACKEND
+
+- [ ] Toutes les réponses respectent l'enveloppe `{ success, data, message, timestamp }` ou `{ success: false, message, erreurs, code, timestamp }`
+- [ ] Pagination 0-indexée avec `IPageResponse<T>` exact
+- [ ] JWT lisible depuis header `Authorization` **et** cookie `ged_access_token`
+- [ ] CORS avec credentials, origine explicite (pas de `*`)
+- [ ] Enum `Role` et `StatutDossier` répliqués à l'identique (mêmes valeurs littérales)
+- [ ] RBAC serveur conforme à la matrice §3.7 (jamais de confiance au frontend)
+- [ ] Machine à états du circuit conforme à §5, transitions calculées **côté serveur uniquement**
+- [ ] Sanitisation HTML serveur sur tout `contenuHtml` (module Corrections)
+- [ ] Journal d'audit alimenté automatiquement sur toute action métier
+- [ ] Upload multipart conforme à §8, avec contrôles de sécurité fichiers
+- [ ] Endpoint portail public anonyme limité aux données non sensibles (§7.13)
+- [ ] 2FA forcée pour MINISTRE / SECRETAIRE_GENERAL / DIRECTEUR

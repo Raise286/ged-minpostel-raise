@@ -1,0 +1,161 @@
+ged-minpostel-frontend/
+├── .env.example
+├── .gitignore
+├── AGENTS.md
+├── CLAUDE.md
+├── README.md
+├── app
+│   ├── (auth)
+│   │   ├── login
+│   │   │   └── page.tsx
+│   │   └── portail-public
+│   │       └── page.tsx
+│   ├── (dashboard)
+│   │   ├── administration
+│   │   │   ├── parametres
+│   │   │   │   └── page.tsx
+│   │   │   └── utilisateurs
+│   │   │       └── page.tsx
+│   │   ├── analyse-reponses
+│   │   │   └── page.tsx
+│   │   ├── corrections
+│   │   │   └── [dossierId]
+│   │   │       └── page.tsx
+│   │   ├── dossiers
+│   │   │   ├── [id]
+│   │   │   │   ├── historique
+│   │   │   │   │   └── page.tsx
+│   │   │   │   ├── page.tsx
+│   │   │   │   └── reponse
+│   │   │   │       └── page.tsx
+│   │   │   ├── nouveau
+│   │   │   │   └── page.tsx
+│   │   │   └── page.tsx
+│   │   ├── journal-audit
+│   │   │   └── page.tsx
+│   │   ├── layout.tsx
+│   │   ├── notifications
+│   │   │   └── page.tsx
+│   │   ├── statistiques
+│   │   │   └── page.tsx
+│   │   ├── suivi-beneficiaires
+│   │   │   └── page.tsx
+│   │   ├── tableau-de-bord
+│   │   │   └── page.tsx
+│   │   └── usagers
+│   │       ├── [id]
+│   │       │   └── page.tsx
+│   │       └── page.tsx
+│   ├── favicon.ico
+│   ├── globals.css
+│   ├── layout.tsx
+│   └── page.tsx
+├── components
+│   ├── corrections
+│   │   ├── EtatDocument.tsx
+│   │   └── SessionCorrection.tsx
+│   ├── dossiers
+│   │   ├── ActionPanel.tsx
+│   │   ├── CircuitProgressBar.tsx
+│   │   ├── DossierCard.tsx
+│   │   ├── DossierTable.tsx
+│   │   ├── FormulaireEnregistrement.tsx
+│   │   ├── HistoriqueTimeline.tsx
+│   │   ├── RecepissePDF.tsx
+│   │   ├── RichTextEditor.tsx
+│   │   └── SignatureCachet.tsx
+│   ├── layout
+│   │   ├── BreadCrumb.tsx
+│   │   ├── Header.tsx
+│   │   ├── PageWrapper.tsx
+│   │   └── Sidebar.tsx
+│   ├── notifications
+│   │   ├── CentreNotifications.tsx
+│   │   └── NotificationBell.tsx
+│   ├── shared
+│   │   ├── ConfirmDialog.tsx
+│   │   ├── DelaiBadge.tsx
+│   │   ├── EmptyState.tsx
+│   │   ├── ErrorBoundary.tsx
+│   │   ├── ExportButton.tsx
+│   │   └── LoadingSpinner.tsx
+│   ├── statistiques
+│   │   ├── ClassementDirectionsChart.tsx
+│   │   ├── DossiersParStatutChart.tsx
+│   │   ├── EvolutionTemporelleChart.tsx
+│   │   └── KpiCard.tsx
+│   ├── ui
+│   │   ├── badge-statut.tsx
+│   │   ├── button.tsx
+│   │   ├── card.tsx
+│   │   ├── dialog.tsx
+│   │   ├── input.tsx
+│   │   ├── select.tsx
+│   │   ├── table.tsx
+│   │   └── toast.tsx
+│   └── workflow
+│       ├── AttributionDirectionModal.tsx
+│       ├── RejetModal.tsx
+│       └── ValidationModal.tsx
+├── eslint.config.mjs
+├── lib
+│   ├── api
+│   │   ├── auth.api.ts
+│   │   ├── client.ts
+│   │   ├── dossiers.api.ts
+│   │   ├── index.ts
+│   │   ├── notifications.api.ts
+│   │   ├── statistiques.api.ts
+│   │   ├── suivi-terrain.api.ts
+│   │   ├── usagers.api.ts
+│   │   └── workflow.api.ts
+│   ├── auth
+│   │   ├── permissions.ts
+│   │   ├── session.ts
+│   │   └── two-factor.ts
+│   ├── constants
+│   │   ├── roles.ts
+│   │   ├── routes.ts
+│   │   ├── statuts.ts
+│   │   └── workflow.ts
+│   ├── hooks
+│   │   ├── useAuth.ts
+│   │   ├── useDossier.ts
+│   │   ├── useNotifications.ts
+│   │   ├── usePermissions.ts
+│   │   └── useWorkflow.ts
+│   ├── stores
+│   │   ├── auth.store.ts
+│   │   ├── notifications.store.ts
+│   │   └── ui.store.ts
+│   ├── types
+│   │   ├── api.types.ts
+│   │   ├── dossier.types.ts
+│   │   ├── statistiques.types.ts
+│   │   ├── suivi-terrain.types.ts
+│   │   ├── usager.types.ts
+│   │   ├── utilisateur.types.ts
+│   │   └── workflow.types.ts
+│   └── utils
+│       ├── cn.ts
+│       ├── export.ts
+│       ├── formatters.ts
+│       ├── qrcode.ts
+│       └── validators.ts
+├── middleware.ts
+├── next-env.d.ts
+├── next.config.ts
+├── package-lock.json
+├── package.json
+├── postcss.config.mjs
+├── project-structure.json
+├── public
+│   ├── file.svg
+│   ├── globe.svg
+│   ├── next.svg
+│   ├── vercel.svg
+│   └── window.svg
+├── scripts
+│   └── generate-structure.mjs
+├── tree-export.py
+└── tsconfig.json

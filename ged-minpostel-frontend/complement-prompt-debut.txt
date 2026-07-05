@@ -1,0 +1,5 @@
+ce par quoi il faut commencer au prochain 
+Étape 1 — Finir les fondations manquantes (ce qui bloque tout) :
+auth.store.ts → notifications.store.ts → fix import MSW → middleware.ts → app/layout.tsx avec providers → app/(dashboard)/layout.tsx
+Étape 2 — Module Authentification (page login) : c'est le point d'entrée obligatoire de tout le reste — sans login fonctionnel, rien n'est testable.
+Étape 3 — Module Dossiers (liste + détail + enregistrement) : c'est le cœur du système. Toutes les autres features gravitent autour.

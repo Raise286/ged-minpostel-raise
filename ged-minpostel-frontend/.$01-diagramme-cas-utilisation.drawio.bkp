@@ -1,0 +1,163 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/24.7.17 Chrome/128.0.6613.36 Electron/32.0.1 Safari/537.36" version="24.7.17">
+  <diagram id="uc-ged-minpostel" name="Diagramme de cas d&#39;utilisation - GED-MINPOSTEL">
+    <mxGraphModel dx="2835" dy="771" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="2400" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="A1" value="Usager (Entreprise / Startup / Particulier)" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="40" y="20" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A2" value="Agent Courrier Central" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="30" y="210" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A4" value="Secrétaire du Ministre" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="20" y="350" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A5" value="Ministre" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="-30" y="500" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A6" value="Secrétaire Général" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="-30" y="640" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A7" value="Directeur" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="-30" y="790" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A8" value="Sous-Directeur" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="-40" y="930" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A9" value="Chef de Service" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="-50" y="1090" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A10" value="Cadre Traitant" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="-40" y="1220" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="A12" value="Administrateur Système" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
+          <mxGeometry x="-40" y="1400" width="110" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="SYS" value="Système GED-MINPOSTEL" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+          <mxGeometry x="290" width="760" height="2070" as="geometry" />
+        </mxCell>
+        <mxCell id="UC1" value="Se connecter à la plateforme" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="40" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC2" value="Vérifier le code de double authentification (2FA)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="430" y="110" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC3" value="Se déconnecter" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="180" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC4" value="Suivre l&#39;état d&#39;un dossier (portail public)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="250" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC5" value="Enregistrer un nouveau dossier" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="320" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC6" value="Générer le récépissé (QR code)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="390" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC7" value="Transmettre le dossier à l&#39;étape suivante" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="460" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC8" value="Attribuer le dossier à une Direction" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="530" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC9" value="Quoter (déléguer) le dossier à un subordonné" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="600" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC10" value="Valider / Viser le dossier" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="670" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC11" value="Rejeter le dossier" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="740" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC12" value="Rédiger la note interne" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="810" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC13" value="Rédiger la proposition de réponse du Ministre" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="880" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC14" value="Soumettre le document au supérieur" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="950" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC15" value="Demander une correction" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1020" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC16" value="Réviser le document après correction" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1090" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC17" value="Consulter le dossier complet" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1160" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC18" value="Consulter l&#39;historique / journal de circulation" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1230" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC19" value="Suivre les bénéficiaires" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1300" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC20" value="Consulter le tableau de bord" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1370" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC21" value="Consulter les statistiques" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1440" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC22" value="Analyser les réponses ministérielles" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1510" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC23" value="Exporter un rapport" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1580" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC24" value="Recevoir des notifications" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1650" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC25" value="Gérer les comptes utilisateurs" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1720" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC26" value="Configurer les paramètres système" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1790" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC27" value="Consulter le journal d&#39;audit" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1860" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="UC28" value="Forcer une réaffectation de dossier" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" parent="SYS" vertex="1">
+          <mxGeometry x="360" y="1930" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="E1102" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;endFill=0;dashed=1;html=1;rounded=0;fontSize=10;" parent="1" source="UC5" target="UC6" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E1106" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;endFill=0;dashed=1;html=1;rounded=0;fontSize=10;" parent="1" source="UC14" target="UC18" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E1107" value="&lt;&lt;extend&gt;&gt;" style="endArrow=open;endFill=0;dashed=1;html=1;rounded=0;fontSize=10;" parent="1" source="UC11" target="UC10" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E1109" value="&lt;&lt;extend&gt;&gt;" style="endArrow=open;endFill=0;dashed=1;html=1;rounded=0;fontSize=10;" parent="1" source="UC2" target="UC1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="E1110" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;endFill=0;dashed=1;html=1;rounded=0;fontSize=10;" parent="1" source="UC16" target="UC15" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pma7_bp0Cf9lUyitigic-1" value="Utilisateur" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="-350" y="220" width="110" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="pma7_bp0Cf9lUyitigic-3" value="" style="endArrow=open;startArrow=none;endFill=0;startFill=0;endSize=8;html=1;verticalAlign=bottom;labelBackgroundColor=none;strokeWidth=1;rounded=0;exitX=1;exitY=0.3333333333333333;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="pma7_bp0Cf9lUyitigic-1" target="UC1">
+          <mxGeometry width="160" relative="1" as="geometry">
+            <mxPoint x="-150" y="280" as="sourcePoint" />
+            <mxPoint x="10" y="280" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pma7_bp0Cf9lUyitigic-5" value="" style="endArrow=none;startArrow=block;endFill=0;startFill=0;endSize=8;html=1;verticalAlign=bottom;labelBackgroundColor=none;strokeWidth=1;rounded=0;" edge="1" parent="1">
+          <mxGeometry width="160" relative="1" as="geometry">
+            <mxPoint x="-150" y="290" as="sourcePoint" />
+            <mxPoint x="10" y="290" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pma7_bp0Cf9lUyitigic-6" value="" style="endArrow=open;startArrow=none;endFill=0;startFill=0;endSize=8;html=1;verticalAlign=bottom;labelBackgroundColor=none;strokeWidth=1;rounded=0;" edge="1" parent="1">
+          <mxGeometry width="160" relative="1" as="geometry">
+            <mxPoint x="-240" y="250" as="sourcePoint" />
+            <mxPoint x="670" y="150" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
